@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hej Villads 🎅</title>
+<style>
+  :root { --g: #00ff66; --g2: #7dffb0; --r: #ff2a4a; --y: #ffd23f; --w: #f4fff8; }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; background: #000; color: var(--g); overflow: hidden;
+    font-family: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  canvas#rain { position: fixed; inset: 0; width: 100%; height: 100%; }
+  .scan {
+    position: fixed; inset: 0; z-index: 6; pointer-events: none;
+    background: repeating-linear-gradient(0deg, rgba(0,0,0,.22) 0 1px, transparent 1px 3px);
+  }
+  .vig {
+    position: fixed; inset: 0; z-index: 5; pointer-events: none;
+    background: radial-gradient(ellipse at center, transparent 45%, rgba(0,0,0,.75) 100%);
+  }
+  main {
+    position: relative; z-index: 2; height: 100%;
+    display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: .9rem; padding: 1rem 1.2rem;
+  }
+
+  /* Title with glitch */
+  .titlebar { display: flex; align-items: baseline; gap: 1.2rem; flex-wrap: wrap; }
+  .glitch {
+    position: relative; margin: 0; color: #fff; letter-spacing: .08em; white-space: nowrap;
+    font-size: clamp(1.8rem, 5vw, 3.8rem); text-shadow: 0 0 14px var(--g), 0 0 34px rgba(0,255,102,.5);
+  }
+  .glitch::before, .glitch::after {
+    content: attr(data-text); position: absolute; left: 0; top: 0; width: 100%; overflow: hidden;
+  }
+  .glitch::before { color: var(--r); text-shadow: none; transform: translate(-3px, 0); animation: gl1 2.6s infinite steps(1); }
+  .glitch::after { color: #00e5ff; text-shadow: none; transform: translate(3px, 0); animation: gl2 3.1s infinite steps(1); }
+  @keyframes gl1 {
+    0%, 100% { clip-path: inset(0 0 100% 0); } 10% { clip-path: inset(10% 0 70% 0); }
+    30% { clip-path: inset(55% 0 20% 0); } 31% { clip-path: inset(0 0 100% 0); }
+    70% { clip-path: inset(30% 0 50% 0); } 72% { clip-path: inset(0 0 100% 0); }
+  }
+  @keyframes gl2 {
+    0%, 100% { clip-path: inset(0 0 100% 0); } 15% { clip-path: inset(60% 0 15% 0); }
+    16% { clip-path: inset(0 0 100% 0); } 55% { clip-path: inset(5% 0 80% 0); }
+    57% { clip-path: inset(0 0 100% 0); } 85% { clip-path: inset(40% 0 35% 0); } 86% { clip-path: inset(0 0 100% 0); }
+  }
+  .sub { color: var(--g2); font-size: .85rem; letter-spacing: .25em; text-transform: uppercase; }
+  .sub b { color: var(--r); }
+
+  /* Panels */
+  .grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 1rem; min-height: 0; }
+  .col { display: grid; gap: 1rem; min-height: 0; grid-template-rows: auto auto minmax(0, 1fr); }
+  .panel {
+    background: rgba(0, 14, 7, .84); border: 1px solid rgba(0,255,102,.55); border-radius: 6px; min-height: 0;
+    box-shadow: 0 0 20px rgba(0,255,102,.25), inset 0 0 32px rgba(0,255,102,.06);
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .panel > header {
+    display: flex; align-items: center; gap: .5rem; padding: .35rem .75rem; font-size: .75rem;
+    letter-spacing: .15em; color: var(--g2); border-bottom: 1px solid rgba(0,255,102,.3); text-transform: uppercase;
+  }
+  .dot { width: .6rem; height: .6rem; border-radius: 50%; background: var(--r); }
+  .dot:nth-child(2) { background: var(--y); } .dot:nth-child(3) { background: var(--g); }
+  .panel > header .t { margin-left: .4rem; }
+  .terminal { grid-row: 1; min-height: 0; }
+  #term { flex: 1; min-height: 0; overflow: hidden; padding: .7rem .9rem; font-size: clamp(.78rem, 1.25vw, .98rem); line-height: 1.5; }
+  .ln { white-space: pre; }
+  .ln.warn { color: var(--y); } .ln.err { color: var(--r); } .ln.ok { color: #9dffc0; text-shadow: 0 0 6px var(--g); }
+  .ln.dim { color: #3fae6d; } .ln.hi { color: #fff; } .ln.gold { color: var(--y); text-shadow: 0 0 8px rgba(255,210,63,.6); }
+  .ln.done { color: #9dffc0; }
+  .pr { color: var(--r); } .cmd { color: var(--w); }
+  .cur { display: inline-block; width: .6em; height: 1em; background: var(--g); vertical-align: text-bottom; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  #inputRow { display: none; align-items: center; padding: 0 .9rem .7rem; font-size: clamp(.78rem, 1.25vw, .98rem); }
+  #inputRow.on { display: flex; }
+  #inputRow .pr { white-space: pre; }
+  #in {
+    flex: 1; background: transparent; border: 0; outline: 0; color: var(--w); font: inherit; caret-color: var(--g);
+  }
+
+  /* Right column */
+  .nisse pre { margin: 0; padding: .5rem .8rem; font-size: clamp(.62rem, 1vw, .82rem); line-height: 1.15; color: var(--g2); }
+  .hat { color: var(--r); text-shadow: 0 0 8px rgba(255,42,74,.7); }
+  .wht { color: #fff; }
+  .stats { padding: .6rem .9rem; display: grid; gap: .55rem; font-size: clamp(.7rem, 1.05vw, .85rem); }
+  .stat { display: flex; justify-content: space-between; gap: 1rem; }
+  .stat b { color: var(--y); font-variant-numeric: tabular-nums; }
+  .meter { height: .55rem; border: 1px solid rgba(0,255,102,.6); border-radius: 3px; overflow: hidden; }
+  .meter i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, var(--r), var(--y)); transition: width 1.2s ease; }
+  .meter.nice i { background: linear-gradient(90deg, #0a8, var(--g)); width: 0; }
+  #hex { flex: 1; min-height: 0; overflow: hidden; padding: .5rem .8rem; font-size: clamp(.6rem, .95vw, .78rem); line-height: 1.35; color: #2f9d5e; white-space: pre; }
+
+  footer { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; font-size: .75rem; color: var(--g2); letter-spacing: .12em; text-transform: uppercase; }
+  footer .blink { color: var(--r); animation: blink 1.1s steps(1) infinite; }
+
+  /* Access granted overlay */
+  #access {
+    position: fixed; inset: 0; z-index: 10; display: none; place-items: center; text-align: center;
+    background: rgba(0, 10, 4, .72);
+  }
+  #access.show { display: grid; animation: flash .25s 6; }
+  #access .box {
+    padding: 2rem 3rem; border: 3px solid var(--g); background: rgba(0,0,0,.85); box-shadow: 0 0 60px var(--g);
+    animation: pulse 1.2s ease-in-out infinite;
+  }
+  #access h2 { margin: 0; font-size: clamp(2rem, 8vw, 6rem); color: #fff; letter-spacing: .1em; text-shadow: 0 0 20px var(--g), 0 0 50px var(--g); }
+  #access p { margin: .6rem 0 0; font-size: clamp(1rem, 2.4vw, 1.8rem); color: var(--y); }
+  @keyframes flash { 0%, 100% { filter: none; } 50% { filter: invert(1) hue-rotate(120deg); } }
+  @keyframes pulse { 0%, 100% { transform: scale(1) rotate(-1deg); border-color: var(--g); } 50% { transform: scale(1.04) rotate(1deg); border-color: var(--r); box-shadow: 0 0 60px var(--r); } }
+
+  /* Start screen: nothing runs until the button is pressed */
+  #start {
+    position: fixed; inset: 0; z-index: 12; display: grid; place-items: center; text-align: center;
+    background: #000; transition: opacity .5s;
+  }
+  #start.hide { opacity: 0; pointer-events: none; }
+  #start .hello { color: #fff; font-size: clamp(1.6rem, 5vw, 3.4rem); letter-spacing: .08em; text-shadow: 0 0 16px var(--g), 0 0 40px var(--g); margin-bottom: 1.6rem; }
+  #go {
+    font: inherit; font-weight: 700; cursor: pointer; letter-spacing: .06em;
+    font-size: clamp(1.1rem, 2.8vw, 2rem); padding: .9em 1.6em; color: #fff; max-width: 90vw; line-height: 1.35;
+    background: linear-gradient(135deg, #b3122b, #ff2a4a 45%, #1a9d4f); border: 3px solid #fff; border-radius: 10px;
+    box-shadow: 0 0 30px rgba(255,42,74,.7), 0 0 60px rgba(0,255,102,.4); animation: goPulse 1.3s ease-in-out infinite;
+  }
+  #go:hover, #go:focus-visible { outline: none; filter: brightness(1.2); }
+  @keyframes goPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
+
+  /* Rubber stamp shown while hacking the kitchen screen */
+  .nisse-stamp { position: fixed; inset: 0; z-index: 9; display: grid; place-items: center; pointer-events: none; }
+  .nisse-stamp .in {
+    display: inline-block; transform: rotate(-8deg); padding: .3em .6em; white-space: nowrap;
+    border: .16em solid #ff2a4a; outline: .05em solid #ff2a4a; outline-offset: .16em; border-radius: .25em;
+    color: #ff4d63; background: rgba(0,0,0,.65); font-weight: 700; line-height: 1.1;
+    font-family: "Chalkboard SE", "Comic Sans MS", "Segoe Print", cursive; font-size: clamp(1.8rem, 7vw, 6rem);
+    animation: stampIn .4s cubic-bezier(.2, 1.6, .4, 1) both, stampOut .4s 3.1s forwards;
+  }
+  .nisse-stamp .mir { display: inline-block; transform: scaleX(-1); }
+  @keyframes stampIn { from { transform: rotate(-8deg) scale(3); opacity: 0; } to { transform: rotate(-8deg) scale(1); opacity: .95; } }
+  @keyframes stampOut { to { opacity: 0; } }
+
+  /* Glitch pop emoji + global glitch */
+  .pop { position: fixed; z-index: 7; pointer-events: none; font-size: clamp(2.5rem, 7vw, 6rem); animation: pop .9s steps(8) forwards; }
+  @keyframes pop {
+    0% { opacity: 0; transform: scale(.6) skewX(0); } 20% { opacity: 1; transform: scale(1.1) skewX(20deg); filter: hue-rotate(90deg); }
+    40% { transform: translateX(-12px) skewX(-15deg); } 60% { transform: translateX(14px) skewX(10deg); filter: none; }
+    100% { opacity: 0; transform: scale(1.2) translateY(-20px); }
+  }
+  body.shake main { animation: shake .12s 12; filter: hue-rotate(60deg) saturate(2); }
+  @keyframes shake { 0% { transform: translate(3px, -2px); } 50% { transform: translate(-4px, 2px); } 100% { transform: translate(2px, 3px); } }
+
+  @media (max-width: 860px) {
+    .grid { grid-template-columns: 1fr; overflow: auto; }
+    .col { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .glitch::before, .glitch::after, .cur, footer .blink, #access .box, .pop, .nisse-stamp .in, #go { animation: none; }
+    #access.show { animation: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="rain"></canvas>
+<div class="vig"></div>
+<div class="scan"></div>
+
+<main>
+  <div class="titlebar">
+    <h1 class="glitch" data-text="🎅 NISSE//HACKER">🎅 NISSE//HACKER</h1>
+    <div class="sub">Operation <b>Pebernød</b> · est. 1224 · Nordpolen</div>
+  </div>
+
+  <div class="grid">
+    <section class="panel terminal">
+      <header><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="t">nisse@pebernød — ssh — 80x24</span></header>
+      <div id="term"></div>
+      <div id="inputRow"><span class="pr">nisse@pebernød:~$ </span><input id="in" autocomplete="off" spellcheck="false" aria-label="terminal"></div>
+    </section>
+
+    <div class="col">
+      <section class="panel nisse">
+        <header><span class="t">Operatør</span></header>
+        <pre id="nisse"></pre>
+      </section>
+      <section class="panel">
+        <header><span class="t">Systemstatus</span></header>
+        <div class="stats">
+          <div class="stat"><span>Servere hacket</span><b id="sHosts">0</b></div>
+          <div class="stat"><span>Kager stjålet 🍪</span><b id="sCookies">0</b></div>
+          <div class="stat"><span>Rensdyr-firewall</span><b id="sFw">100%</b></div>
+          <div class="meter"><i id="fw"></i></div>
+          <div class="stat"><span>Slem → flink liste</span><b id="sNice">0%</b></div>
+          <div class="meter nice"><i id="nice"></i></div>
+        </div>
+      </section>
+      <section class="panel" style="min-height:0">
+        <header><span class="t">Pakkestrøm (hex)</span></header>
+        <div id="hex"></div>
+      </section>
+    </div>
+  </div>
+
+  <footer>
+    <span><span class="blink">●</span> Firewall: <span id="fwState">AKTIV</span></span>
+    <span>Esc = tilbage til start · skriv <b>help</b> når scriptet er færdigt</span>
+    <span id="clock"></span>
+  </footer>
+</main>
+
+<div id="start"><div><div class="hello">Hej Villads 🎅</div><button id="go" type="button">Tryk på mig hvis du gerne vil have julegaver</button></div></div>
+
+<div id="access"><div class="box"><h2>ADGANG GIVET</h2><p>Levering sikret til juleaften 🎁 24/12 kl. 18:00 🎄</p></div></div>
+
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const pick = (a) => a[Math.floor(Math.random() * a.length)];
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ---------- Matrix rain (red/green Christmas colours) ---------- */
+  const cv = $('#rain'), ctx = cv.getContext('2d');
+  const glyphs = 'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉ0123456789NISSEJUL❄✦✧*+<>=/'.split('');
+  let mode = 'xmas', size = 18, cols = 0, drops = [], lastCh = [], dpr = 1;
+
+  function resize() {
+    dpr = Math.min(devicePixelRatio || 1, 2);
+    cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cols = Math.ceil(innerWidth / size);
+    drops = Array.from({ length: cols }, () => Math.floor(rnd(-40, 0)));
+    lastCh = new Array(cols).fill('');
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, innerWidth, innerHeight);
+  }
+  addEventListener('resize', resize); resize();
+
+  function colorFor(i) {
+    if (mode === 'green') return '#00ff66';
+    if (mode === 'red') return '#ff2a4a';
+    return i % 3 === 0 ? '#ff2a4a' : (i % 7 === 0 ? '#ffd23f' : '#00ff66');
+  }
+
+  let lastT = 0;
+  function rain(t) {
+    requestAnimationFrame(rain);
+    if (t - lastT < 50) return;
+    lastT = t;
+    ctx.fillStyle = 'rgba(0,0,0,.09)';
+    ctx.fillRect(0, 0, innerWidth, innerHeight);
+    ctx.font = size + 'px "Cascadia Mono", Consolas, monospace';
+    for (let i = 0; i < cols; i++) {
+      const x = i * size, y = drops[i] * size;
+      if (lastCh[i]) { ctx.fillStyle = colorFor(i); ctx.fillText(lastCh[i], x, y - size); }
+      const ch = pick(glyphs);
+      ctx.fillStyle = '#fff'; ctx.fillText(ch, x, y);
+      lastCh[i] = ch;
+      if (y > innerHeight && Math.random() > 0.975) drops[i] = Math.floor(rnd(-20, 0));
+      drops[i]++;
+    }
+  }
+  requestAnimationFrame(rain);
+
+  /* ---------- ASCII nisse operator ---------- */
+  const nisse = $('#nisse');
+  function drawNisse(eye, key) {
+    nisse.innerHTML = String.raw`<span class="hat">         ,-.
+        / o \
+       /_____\
+      /_______\</span>
+<span class="wht">     ,'~~~~~~~~~'.</span>
+    (  ${eye}     ${eye}  )
+     \     ▽     /
+<span class="wht">    .-'#########'-.
+   /  ###########  \
+  |   ###[=====]###   |
+   \__###|     |###__/</span>
+      [_${key}_]  &lt;- laptop`;
+  }
+  let blink = false, keyFrames = ['▚▞▚▞', '▞▚▞▚'], kf = 0;
+  setInterval(() => { kf = (kf + 1) % 2; drawNisse(blink ? '─' : '◉', keyFrames[kf]); }, 220);
+  setInterval(() => { blink = true; setTimeout(() => (blink = false), 160); }, 3200);
+  drawNisse('◉', keyFrames[0]);
+
+  /* ---------- Terminal engine ---------- */
+  const term = $('#term'), inputRow = $('#inputRow'), input = $('#in');
+  const PROMPT = 'nisse@pebernød:~$ ';
+  const CANCEL = Symbol('cancel');
+  let runId = 0, idleSince = Date.now();
+
+  function addLine(html, cls = '') {
+    const d = document.createElement('div');
+    d.className = 'ln ' + cls; d.innerHTML = html;
+    term.appendChild(d);
+    while (term.scrollHeight > term.clientHeight + 2 && term.children.length > 1) term.removeChild(term.firstChild);
+    return d;
+  }
+  const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  function setFw(p) {
+    $('#fw').style.width = p + '%'; $('#sFw').textContent = p + '%';
+    $('#fwState').textContent = p > 60 ? 'AKTIV' : p > 0 ? 'SVÆKKET' : 'KNÆKKET';
+  }
+  function setNice(p) { $('#nice').style.width = p + '%'; $('#sNice').textContent = p + '%'; }
+
+  async function run() {
+    const id = ++runId;
+    const check = () => { if (id !== runId) throw CANCEL; };
+    const wait = async (ms) => { await sleep(reduce ? ms / 3 : ms); check(); };
+
+    const out = async (text, cls = '', ms = 140) => { addLine(esc(text), cls); await wait(ms); };
+    const type = async (text) => {
+      const d = addLine(`<span class="pr">${PROMPT}</span><span class="cmd"></span><span class="cur"></span>`);
+      const c = d.querySelector('.cmd');
+      for (const ch of text) { c.textContent += ch; await wait(rnd(18, 55)); }
+      d.querySelector('.cur').remove();
+      await wait(260);
+    };
+    const bar = async (label, ms) => {
+      const d = addLine('', 'bar'); const N = 28, t0 = performance.now();
+      for (;;) {
+        check();
+        const p = Math.min(1, (performance.now() - t0) / (reduce ? ms / 3 : ms)), f = Math.round(p * N);
+        d.textContent = `${label.padEnd(30, ' ')} [${'█'.repeat(f)}${'░'.repeat(N - f)}] ${String(Math.round(p * 100)).padStart(3)}%`;
+        if (p >= 1) break;
+        await sleep(60);
+      }
+      d.classList.add('done'); await wait(200);
+    };
+
+    try {
+      term.innerHTML = ''; inputRow.classList.remove('on'); $('#access').classList.remove('show'); lightsPulse(false);
+      setFw(100); setNice(0); input.blur();
+
+      await type('ssh -i ~/.ssh/pebernød_rsa nisse@julemandens-server.np');
+      await out('Forbinder til julemandens-server.np:2412 ........ OK', 'dim');
+      await out('ADVARSEL: RENSDYR-FIREWALL v9.4 opdaget. Leveringsvindue: 24/12 kl. 18:00.', 'warn', 500);
+      await type('./nisse-hack --target=leveringsplan.db --stealth --mode=pyjamas');
+      await out('[*] Indlæser 1.337 pebernødder som exploit-payload ...', '', 400);
+      await bar('Knækker rensdyr-firewall', 4200);
+      setFw(55); await wait(200);
+      await out('[+] Port    24/tcp (JUL)         åben', 'ok');
+      await out('[+] Port  1224/tcp (JULEAFTEN)   åben', 'ok');
+      await out('[!] Rudolf-sensor udløst — afleder med gulerod.exe ...', 'warn', 600);
+      setFw(20);
+      await out('[+] Rudolf distraheret. Han spiser.', 'ok', 500);
+
+      await type('./nisse-hack --target=zigbee://kontor --lamper=loft,hjørnelampe');
+      await out('[*] Scanner Zigbee-mesh ... fandt 2 pærer og 1 mistænkelig kontorstol', 'dim', 500);
+      await out('[+] light.loft_4  (Kontor)       overtaget', 'ok');
+      await out('[+] light.seng    (Hjørnelampe)  overtaget', 'ok', 400);
+      await out('[*] Slukker hjørnelampen ... for stemningens skyld', '', 500);
+      lightsPulse(true);
+      await bar('Pulserer loftlys rød/grøn (50 %)', 4800);
+      lightsPulse(false);
+      await out('[+] Kontoret er nu officielt julebelyst. Ingen kunne stoppe det.', 'ok', 600);
+
+      await type('ssh pi@koekken-skaerm.local');
+      await out('Forbinder til køkkenskærmen (Raspberry Pi) ........ OK', 'dim');
+      await out('ADVARSEL: skærmen er allerede ved at brække sig. Angrib forsigtigt.', 'warn', 500);
+      await type('./nisse-kaos --skaerm=koekkenet --statisk --spar-pi');
+      await bar('Injicerer nisse-kaos.css', 3000);
+      stampPop(); glitchBurst();
+      await out('[+] "Du er blevet nisset!" stemplet over hele kalenderen', 'ok');
+      await out("[+] Lyskæde, sne og conga-linje deployet. Pi'en klarede den. Næsten.", 'gold', 800);
+      await bar('Dekrypterer leveringsruterne', 3600);
+      setFw(0);
+      await out('', '', 100);
+      await out('TRUSLER MOD LEVERINGEN (top 3):', 'hi');
+      await out('  #1  skorsten for smal hos familien i nr. 12', 'err');
+      await out('  #2  kat, der sidder på pakkerne', 'err');
+      await out('  #3  far, der "lige skulle teste" lyskæden', 'err', 600);
+      await type('./neutraliser --alle-trusler --uden-at-vække-nogen');
+      await out('Skorsten udvidet 4 cm. Kat bestukket med skinke. Lyskæde låst.', 'ok');
+      await type('mv slem_liste.txt flink_liste.txt   # ingen risiko for kul i år');
+      await out('Omdøbt. Alle er nu officielt flinke.', 'ok');
+      setNice(100); await wait(400);
+      await type('sudo apt install mere-risalamande');
+      await bar('Downloader risalamande (kirsebærsovs)', 3000);
+      await out('Én hel mandel fundet i pakken. Held og lykke.', 'gold', 500);
+      await type('./sikr_levering --gaver=1337000 --tidspunkt="24/12 18:00" --metode=skorsten');
+      await bar('Låser leveringsplanen', 4200);
+      await out('[+] 1.337.000 gaver låst til levering 24/12 kl. 18:00.', 'ok', 500);
+      await out('[+] Backup-slæde sat på standby. Rudolf tankes op.', 'ok', 500);
+      await out('[+] Spor slettet. Ingen ved det var os.', 'ok', 800);
+      await finale(id);
+    } catch (e) { if (e !== CANCEL) throw e; }
+  }
+
+  async function finale(id) {
+    $('#access').classList.add('show'); glitchBurst();
+    await sleep(3800);
+    if (id !== runId) return;
+    $('#access').classList.remove('show');
+    addLine('');
+    addLine('Mission gennemført. Levering sikret til juleaften. Skriv <span class="hi">help</span> for kommandoer, eller <span class="hi">hack</span> for at køre igen.', 'gold');
+    inputRow.classList.add('on'); input.value = ''; input.focus(); idleSince = Date.now();
+  }
+
+  /* ---------- Interactive prompt ---------- */
+  const quotes = [
+    'Jeg er ikke en nisse. Jeg er en sikkerhedskonsulent med hue.',
+    'Der er ingen sikre adgangskoder. Kun adgangskoder julemanden ikke har gættet endnu.',
+    'Rensdyr kan ikke patche. Det er derfor de flyver.',
+    'Phishing? Nej tak. Jeg foretrækker pebernødder.',
+    'Har du prøvet at slukke og tænde slæden igen?',
+  ];
+  const commands = {
+    help: () => ['Kommandoer: help, hack, nisse, gaver, lys, koekken, ls, whoami, rain [xmas|green|red], glitch, clear'],
+    lys: () => ['light.loft_4  → puls rød/grøn (50 %)   light.seng → slukket (hjørnelampen)'],
+    koekken: () => ['koekken-skaerm: nisse-kaos aktiv · statisk · Pi\'en overlever. Lige akkurat.'],
+    hack: () => { setTimeout(run, 200); return ['Starter forfra ...']; },
+    nisse: () => [pick(quotes)],
+    gaver: () => ['1.337.000 gaver sikret til levering 24/12 kl. 18:00 ✔  (3 byttet til lego)'],
+    ls: () => ['leveringsplan.db  flink_liste.txt  pebernødder/  rensdyr.key  slæde.iso'],
+    whoami: () => ['nisse (root, naturligvis)'],
+    rain: (a) => { if (['xmas', 'green', 'red'].includes(a)) { mode = a; return ['Regn: ' + a]; } return ['Brug: rain xmas|green|red']; },
+    glitch: () => { glitchBurst(); return ['!!! ⚠ ###']; },
+    clear: () => { term.innerHTML = ''; return []; },
+    sudo: () => ['Fin prøvelse. Kun julemanden har sudo.'],
+  };
+  input.addEventListener('keydown', (e) => {
+    idleSince = Date.now();
+    if (e.key !== 'Enter') return;
+    const raw = input.value.trim(); input.value = '';
+    addLine(`<span class="pr">${PROMPT}</span><span class="cmd">${esc(raw)}</span>`);
+    if (!raw) return;
+    const [name, ...rest] = raw.split(/\s+/);
+    const fn = commands[name.toLowerCase()];
+    (fn ? fn(rest[0]) : [`nisse: ${name}: kommando ikke fundet. Prøv 'help'`]).forEach((l) => addLine(esc(l), fn ? 'ok' : 'err'));
+  });
+
+  // Back to the start screen: cancels any running flow and waits for the button again.
+  function showStart() {
+    runId++;
+    lightsPulse(false);
+    term.innerHTML = ''; inputRow.classList.remove('on'); $('#access').classList.remove('show');
+    setFw(100); setNice(0);
+    document.title = 'Hej Villads 🎅';
+    $('#start').classList.remove('hide'); $('#go').focus();
+  }
+  $('#go').addEventListener('click', () => { document.title = 'NISSE//HACKER'; $('#start').classList.add('hide'); run(); });
+  addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') showStart();
+  });
+  addEventListener('click', () => { if (inputRow.classList.contains('on')) input.focus(); });
+
+  /* ---------- Side stats, hex stream, clock, glitch pops ---------- */
+  let hosts = 0, cookies = 0;
+  setInterval(() => {
+    hosts += Math.floor(rnd(0, 4)); cookies += Math.floor(rnd(3, 60));
+    $('#sHosts').textContent = hosts.toLocaleString('da-DK');
+    $('#sCookies').textContent = cookies.toLocaleString('da-DK');
+  }, 400);
+
+  const hex = $('#hex'), hexLines = [];
+  const words = ['JUL', 'NISSE', 'GAVE', 'SNE', 'RUDOLF', 'KAGE', 'GRØD'];
+  const hx = () => Math.floor(rnd(0, 65535)).toString(16).padStart(4, '0');
+  setInterval(() => {
+    const row = Array.from({ length: 6 }, hx).join(' ');
+    hexLines.push(`${hx()}:${hx()}  ${row}  ${Math.random() < 0.18 ? pick(words) : '....'}`);
+    if (hexLines.length > 40) hexLines.shift();
+    hex.textContent = hexLines.join('\n');
+    hex.scrollTop = hex.scrollHeight;
+  }, 110);
+
+  const clock = $('#clock');
+  function untilChristmasEve() {
+    const now = new Date();
+    let target = new Date(now.getFullYear(), 11, 24, 18, 0, 0);
+    if (now > target) target = new Date(now.getFullYear() + 1, 11, 24, 18, 0, 0);
+    const days = Math.floor((target - now) / 864e5);
+    return days === 0 ? 'JULEAFTEN I DAG' : 'T-' + days + ' DAGE TIL JULEAFTEN';
+  }
+  const tick = () => (clock.textContent = new Date().toLocaleTimeString('da-DK') + ' · ' + untilChristmasEve());
+  tick(); setInterval(tick, 1000);
+
+  // Flip the whole page between red and green while the "lights" are being hacked.
+  let pulseTimer = null;
+  function lightsPulse(on) {
+    clearInterval(pulseTimer); pulseTimer = null;
+    const root = document.documentElement.style;
+    if (!on) { mode = 'xmas'; root.setProperty('--g', '#00ff66'); root.setProperty('--g2', '#7dffb0'); return; }
+    let red = true;
+    const apply = () => {
+      mode = red ? 'red' : 'green';
+      root.setProperty('--g', red ? '#ff2a4a' : '#00ff66');
+      root.setProperty('--g2', red ? '#ff8a9b' : '#7dffb0');
+      red = !red;
+    };
+    apply(); pulseTimer = setInterval(apply, 1500);
+  }
+
+  // "Du er blevet nisset!" — every "e" mirrored, like a child elf who just learned to write.
+  function stampPop() {
+    const wrap = document.createElement('div');
+    wrap.className = 'nisse-stamp';
+    const inner = document.createElement('span');
+    inner.className = 'in';
+    'Du er blevet nisset!'.split('').forEach((ch) => {
+      const s = document.createElement('span');
+      s.textContent = ch === ' ' ? ' ' : ch;
+      if (ch === 'e') s.className = 'mir';
+      inner.appendChild(s);
+    });
+    wrap.appendChild(inner);
+    document.body.appendChild(wrap);
+    setTimeout(() => wrap.remove(), 3600);
+  }
+
+  function glitchBurst() {
+    document.body.classList.add('shake');
+    setTimeout(() => document.body.classList.remove('shake'), 1500);
+  }
+  function popEmoji() {
+    const e = document.createElement('div');
+    e.className = 'pop'; e.textContent = pick(['🎅', '🎁', '🎄', '🦌', '❄️', '⛄', '🤶', '🍪']);
+    e.style.left = rnd(5, 85) + 'vw'; e.style.top = rnd(10, 75) + 'vh';
+    document.body.appendChild(e);
+    setTimeout(() => e.remove(), 1000);
+  }
+  if (!reduce) (function loop() { setTimeout(() => { popEmoji(); loop(); }, rnd(3500, 8000)); })();
+
+  $('#go').focus();   // nothing runs until the button is pressed
+})();
+</script>
+</body>
+</html>
